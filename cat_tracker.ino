@@ -15,10 +15,10 @@
 
 #define DEV_CYCLE_EVERY_S 60   // em DEV: ciclo completo a cada 60 s
 
-Lis3dh            accel;
-GpsModule         gps;
-FixLog            fixLog;
-WifiMqttTransport wifi;
+Lis3dh         accel;
+GpsModule      gps;
+FixLog         fixLog;
+HttpsTransport net;
 
 #if DEV_MODE
   #define LOG(...) do { Serial.printf(__VA_ARGS__); Serial.println(); } while (0)
@@ -40,42 +40,35 @@ void runCycle(bool motionWake) {
   uint8_t batt = readBatteryPct();
   LOG("[cycle] motion=%d batt=%d stored=%u", motionWake, batt, fixLog.count());
 
-  bool home = wifi.isAvailable();
+  // Um único scan: serve de geofence e diz-nos se dá para fazer upload.
+  bool home = net.isAvailable();
   LOG("[home] %s", home ? "SIM (SSID visivel)" : "nao");
 
-  Fix f{};
-  bool haveFix = false;
-
   if (!home && motionWake) {
+    Fix f{};
     LOG("[gps] a tentar fix (timeout %lu ms)...", GPS_FIX_TIMEOUT_MS);
-    haveFix = gps.getFix(f, GPS_FIX_TIMEOUT_MS);
-    if (haveFix) {
+    if (gps.getFix(f, GPS_FIX_TIMEOUT_MS)) {
       f.battPct = batt;
       fixLog.append(f);
       LOG("[gps] FIX %.7f,%.7f sats=%d hdop=%.2f (guardado, total=%u)",
-          f.lat/1e7, f.lon/1e7, f.sats, f.hdop/100.0, fixLog.count());
+          f.lat/1e7, f.lon/1e7, f.sats, f.hdop/100.0, (unsigned)fixLog.count());
     } else {
       LOG("[gps] sem fix dentro do timeout");
     }
   }
 
-  bool tryUpload = home || fixLog.count() >= UPLOAD_EVERY_N_FIX;
-  if (tryUpload && wifi.isAvailable() && wifi.connect()) {
-    LOG("[wifi] ligado, a enviar...");
-    if (haveFix) wifi.sendFix(f, home);
-    else if (fixLog.count() > 0) {
-      Fix last{};
-      fixLog.forEach([&](const Fix &fx){ last = fx; return true; });
-      wifi.sendFix(last, home);
+  // Só há upload em casa — é a única rede que conhecemos.
+  if (home) {
+    size_t n = fixLog.count();
+    LOG("[net] a enviar estado + %u fixes...", (unsigned)n);
+    bool ok = net.sendReport(home, batt,
+      [&](std::function<bool(const Fix&)> cb){ return fixLog.forEach(cb); }, n);
+    if (ok) {
+      if (n) fixLog.clear();
+      LOG("[net] aceite, log limpo");
+    } else {
+      LOG("[net] falhou — log mantido para a proxima");
     }
-    if (fixLog.count() > 0) {
-      bool ok = wifi.sendBatch(
-        [&](std::function<bool(const Fix&)> cb){ return fixLog.forEach(cb); },
-        fixLog.count());
-      if (ok) { fixLog.clear(); LOG("[wifi] log enviado e limpo"); }
-      else    LOG("[wifi] envio parcial — log mantido");
-    }
-    wifi.disconnect();
   }
   LOG("[cycle] fim");
 }

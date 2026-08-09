@@ -1,8 +1,12 @@
 // ============================================================
 // config.h — TODOS os pinos e parâmetros num só sítio.
 // A migração para o HT-CT62 faz-se apenas neste ficheiro.
+//
+// Credenciais (WiFi, URL, device id) vivem em secrets.h — copia
+// o secrets.example.h e preenche. Esse ficheiro não vai para o git.
 // ============================================================
 #pragma once
+#include "secrets.h"
 
 // ---------- MODO ----------
 // DEV_MODE 1: sem deep sleep, ciclo com delay, logs verbosos no USB.
@@ -23,15 +27,6 @@
 #define HAS_GPS_EN        0
 #define HAS_BATTERY_ADC   0
 
-// ---------- WIFI / MQTT ----------
-#define WIFI_SSID       "A_TUA_REDE"
-#define WIFI_PASS       "A_TUA_PASS"
-#define MQTT_HOST       "192.168.1.10"   // IP do Home Assistant / broker
-#define MQTT_PORT       1883
-#define MQTT_USER       "mqtt_user"
-#define MQTT_PASSWD     "mqtt_pass"
-#define DEVICE_ID       "gato_tracker"
-
 // ---------- COMPORTAMENTO ----------
 #define GPS_BAUD            9600
 #define GPS_FIX_TIMEOUT_MS  90000UL   // desiste do fix ao fim disto
@@ -39,9 +34,10 @@
 #define GPS_MAX_HDOP        500       // hdop*100 (5.00)
 
 #define SLEEP_HEARTBEAT_S   1800      // wake por timer: 30 min (estado/bateria)
-#define UPLOAD_EVERY_N_FIX  5         // tenta upload após N fixes guardados
 #define WIFI_CONNECT_MS     12000
 #define HOME_SCAN_MS        3000      // scan passivo pelo SSID de casa
+#define HTTP_TIMEOUT_MS     15000
+#define UPLOAD_MAX_BATCH    60        // fixes por POST; log maior parte-se em vários
 
 // Movimento (LIS3DH @ ±2g, 10 Hz low-power)
 #define MOTION_THS          0x10      // 16 × 16 mg = 256 mg
